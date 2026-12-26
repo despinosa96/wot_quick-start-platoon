@@ -5,13 +5,15 @@ Yo no estoy listo, falta alguien por estarlo:  LISTO, solo me pone listo.
 Yo no estoy listo, todos los demas si:         BATALLA, me pone listo y entra.
 Yo ya estoy listo:                             el juego de siempre. Nunca entra solo, y si
                                                falta alguien pregunta antes de entrar.
+Yo ya estoy listo y mantengo Ctrl:             NO LISTO, me quita el listo.
 """
 import functools
 import traceback
 
 import BigWorld
+import Keys
 
-READY, BATTLE = 'ready', 'battle'
+READY, BATTLE, UNREADY = 'ready', 'battle', 'unready'
 STEP = 0.1              # cada cuanto se mira si el servidor ya me da por listo
 LIMIT = 50              # intentos: cinco segundos
 _errors = set()
@@ -28,20 +30,36 @@ def log_error():
         log(text)
 
 
+def ctrl_down():
+    return bool(BigWorld.isKeyDown(Keys.KEY_LCONTROL) or BigWorld.isKeyDown(Keys.KEY_RCONTROL))
+
+
+def others_in(entity):
+    slots = entity.getSlotsIterator(*entity.getUnit(unitMgrID=entity.getID()))
+    return [s.player for s in slots if s.player and not s.player.isCurrentPlayer()]
+
+
+def can_unready(entity):
+    from gui.prb_control.entities.base.squad.entity import SquadEntity
+    return (isinstance(entity, SquadEntity) and entity.isCommander() and not entity.isInQueue()
+            and entity.getPlayerInfo().isReady and bool(others_in(entity)))
+
+
 def button_mode(entity):
-    """READY, BATTLE o None, que deja el boton como lo tenga el juego."""
+    """READY, BATTLE, UNREADY o None, que deja el boton como lo tenga el juego."""
     from gui.prb_control.entities.base.squad.entity import SquadEntity
     from gui.prb_control.settings import UNIT_RESTRICTION
     if not isinstance(entity, SquadEntity) or not entity.isCommander():
         return None
-    if entity.isInQueue() or entity.getPlayerInfo().isReady:
+    if entity.isInQueue():
         return None
+    if entity.getPlayerInfo().isReady:
+        return UNREADY if ctrl_down() and can_unready(entity) else None
     result = entity.canPlayerDoAction()
     # Solo se levanta este bloqueo, el de "ponte listo antes". Los demas son reales.
     if result.isValid or result.restriction != UNIT_RESTRICTION.COMMANDER_VEHICLE_NOT_SELECTED:
         return None
-    slots = entity.getSlotsIterator(*entity.getUnit(unitMgrID=entity.getID()))
-    others = [s.player for s in slots if s.player and not s.player.isCurrentPlayer()]
+    others = others_in(entity)
     if not others:
         return None
     return BATTLE if all(p.isReady and not p.isInArena() for p in others) else READY
@@ -97,6 +115,38 @@ class Launch(object):
 g_launch = Launch()
 
 
+class CtrlWatch(object):
+    """Mientras estoy listo, cambia el texto del boton al pulsar o soltar Ctrl."""
+
+    def __init__(self):
+        self.running = self.shown = False
+
+    def begin(self):
+        self.shown = ctrl_down()
+        if not self.running:
+            self.running = True
+            BigWorld.callback(STEP, self.check)
+
+    def check(self):
+        self.running = False
+        try:
+            from gui.prb_control.dispatcher import g_prbLoader
+            from gui.prb_control.events_dispatcher import g_eventDispatcher
+            dispatcher = g_prbLoader.getDispatcher()
+            if dispatcher is None or not can_unready(dispatcher.getEntity()):
+                return
+            self.running = True
+            BigWorld.callback(STEP, self.check)
+            if ctrl_down() != self.shown:
+                self.shown = ctrl_down()
+                g_eventDispatcher.updateUI()
+        except Exception:
+            log_error()
+
+
+g_ctrl = CtrlWatch()
+
+
 def platoon():
     from helpers import dependency
     from skeletons.gui.game_control import IPlatoonController
@@ -109,15 +159,18 @@ def after_states(presenter):
     entity = presenter.prbEntity
     if not entity or not presenter.prbDispatcher:
         return
+    if can_unready(entity):
+        g_ctrl.begin()
     mode = button_mode(entity)
     if mode is None:
         return
     model = presenter.viewModel
     free = (getattr(presenter, '_PrebattlePresenter__enabled', True) and not g_launch.active()
             and not platoon().isInCoolDown(REQUEST_TYPE.SET_PLAYER_STATE))
-    battle = mode == BATTLE     # BATALLA como jefe listo; LISTO como miembro sin estarlo
+    # BATALLA se ve como jefe listo; LISTO y NO LISTO, como miembro sin estarlo y estandolo
     model.getStates().update({model.ACTION_ENABLED: bool(free),
-                              model.PLAYER_CREATOR: battle, model.PLAYER_READY: battle})
+                              model.PLAYER_CREATOR: mode == BATTLE,
+                              model.PLAYER_READY: mode != READY})
 
 
 def on_click(presenter, event):

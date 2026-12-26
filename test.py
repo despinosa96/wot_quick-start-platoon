@@ -9,7 +9,7 @@ def mod(n,**k):
 class NS(object):
     def __init__(s,**k): s.__dict__.update(k)
 cbs=[]
-mod('BigWorld',callback=lambda t,f:cbs.append(f))
+KEYS=set(); mod('BigWorld',callback=lambda t,f:cbs.append(f),isKeyDown=lambda k:k in KEYS); mod('Keys',KEY_LCONTROL=1,KEY_RCONTROL=2)
 def step():
     q=cbs[:]; del cbs[:]
     for f in q: f()
@@ -72,7 +72,7 @@ class FightStartPresenter(object):
 mod('gui.impl.lobby.page.prebattle_presenter',PrebattlePresenter=PrebattlePresenter); mod('gui.impl.lobby.page.fight_start',FightStartPresenter=FightStartPresenter)
 m=imp.load_source('m','/home/claude/platoon/src/res/scripts/client/gui/mods/mod_platoon_quick_ready.py'); m.init()
 p=PrebattlePresenter(); pres.append(p); f=FightStartPresenter()
-def go(o,**k): D.e=SquadEntity(o,**k); del cbs[:]; m.g_launch.cancel(); C.cool=C.refuse=False; p.dialogs=0; return D.e
+def go(o,**k): D.e=SquadEntity(o,**k); del cbs[:]; m.g_launch.cancel(); m.g_ctrl.running=False; KEYS.clear(); C.cool=C.refuse=False; p.dialogs=0; return D.e
 READY,BATTLE=(True,False,False),(True,True,True)
 def click(a='start'): p._onAction({'action':a})
 def run(n=60):
@@ -100,5 +100,16 @@ e=go([P()],commander=False); assert p.show()==(True,False,False); f._onFightButt
 e=go([]); assert p.show()==(True,True,False); click(); assert e.started==1
 e=go([P(True)]); e.veh=False; assert p.show()[0] is False; click(); run(); assert not e.me.isReady and e.started==0
 e=go([P(True)]); e.lag=True; click(); D.e=object.__new__(SquadEntity); D.e.__dict__.update(e.__dict__); D.e.me=P(True,True); run(); assert e.started==0 and D.e.started==0
+# 8. Ctrl: no listo, y al soltar vuelve a batalla
+UNREADY=(True,False,True)
+for others in ([P()],[P(True)]):
+    e=go(others); e.me.isReady=True; assert p.show()==BATTLE
+    KEYS.add(1); step(); step(); assert (p.st['on'],p.st['jefe'],p.st['listo'])==UNREADY
+    KEYS.clear(); step(); step(); assert (p.st['on'],p.st['jefe'],p.st['listo'])==BATTLE
+    KEYS.add(2); click('ready'); assert not e.me.isReady and e.started==0; run(); assert e.started==0 and not cbs
+    KEYS.clear(); assert p.show()==(BATTLE if others[0].isReady else READY)
+e=go([P()]); e.me.isReady=True; KEYS.add(1); C.cool=True; assert p.show()[0] is False; click(); assert e.me.isReady and e.started==0
+e=go([P()],commander=False); e.me.isReady=True; KEYS.add(1); assert p.show()==(True,False,True)
+e=go([P(True)]); KEYS.add(1); assert p.show()==BATTLE; click(); run(); assert e.started==1
 assert not m._errors, m._errors
 print 'OK'
