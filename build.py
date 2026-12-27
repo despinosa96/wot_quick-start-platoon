@@ -1,7 +1,7 @@
+import xml.etree.ElementTree as ET
 import os, py_compile, zipfile
 here = os.path.dirname(os.path.abspath(__file__)); src = os.path.join(here, 'src')
-out = os.path.join(here, 'platoon_quick_ready.wotmod')
-import xml.etree.ElementTree as ET
+out = os.path.join(here, 'Quick_start_platoon_%s.wotmod' % ET.parse(os.path.join(src, 'meta.xml')).findtext('version'))
 assert ET.parse(os.path.join(src, 'meta.xml')).findtext('id') == 'daniel.platoon_quick_ready'
 z = zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED)
 z.write(os.path.join(src, 'meta.xml'), 'meta.xml')
