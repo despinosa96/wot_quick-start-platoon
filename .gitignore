@@ -1,3 +1,4 @@
 *.wotmod
 *.zip
 *.pyc
+!release/*.wotmod

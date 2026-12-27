@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 import sys,types,imp
 sys.dont_write_bytecode=True
-E='/home/claude/src/eu/sources/res/scripts/'
+import os
+ROOT=os.path.dirname(os.path.abspath(__file__)); REF=os.environ.get('WOT_REF',os.path.join(os.path.dirname(ROOT),'src'))   # clones de consulta, ver README
+E=REF+'/eu/sources/res/scripts/'
 def mod(n,**k):
     m=types.ModuleType(n); m.__path__=[]; m.__dict__.update(k); sys.modules[n]=m
     if '.' in n: p,c=n.rsplit('.',1); setattr(sys.modules[p],c,m)
@@ -70,7 +72,7 @@ class FightStartPresenter(object):
     def __init__(s): s.tip=None; s.viewModel=NS(setTooltip=lambda t:setattr(s,'tip',t))
     def _onFightButtonUpdate(s): s.viewModel.setTooltip('ponte listo')
 mod('gui.impl.lobby.page.prebattle_presenter',PrebattlePresenter=PrebattlePresenter); mod('gui.impl.lobby.page.fight_start',FightStartPresenter=FightStartPresenter)
-m=imp.load_source('m','/home/claude/platoon/src/res/scripts/client/gui/mods/mod_platoon_quick_ready.py'); m.init()
+m=imp.load_source('m',ROOT+'/src/res/scripts/client/gui/mods/mod_platoon_quick_ready.py'); m.init()
 p=PrebattlePresenter(); pres.append(p); f=FightStartPresenter()
 def go(o,**k): D.e=SquadEntity(o,**k); del cbs[:]; m.g_launch.cancel(); m.g_ctrl.running=False; KEYS.clear(); C.cool=C.refuse=False; p.dialogs=0; return D.e
 READY,BATTLE=(True,False,False),(True,True,True)
