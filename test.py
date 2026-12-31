@@ -22,7 +22,8 @@ for n in 'gui gui.prb_control gui.prb_control.entities gui.prb_control.entities.
 CNS,NOVEH=33,7
 mod('gui.prb_control.settings',UNIT_RESTRICTION=NS(COMMANDER_VEHICLE_NOT_SELECTED=CNS),REQUEST_TYPE=NS(SET_PLAYER_STATE=5))
 class P(object):
-    def __init__(s,ready=False,me=False,arena=False): s.isReady,s.me,s.arena=ready,me,arena
+    ids=0
+    def __init__(s,ready=False,me=False,arena=False): P.ids+=1; s.dbID=P.ids; s.isReady,s.me,s.arena=ready,me,arena
     def isCurrentPlayer(s): return s.me
     def isInArena(s): return s.arena
 class SquadEntity(object):
@@ -113,5 +114,28 @@ for others in ([P()],[P(True)]):
 e=go([P()]); e.me.isReady=True; KEYS.add(1); C.cool=True; assert p.show()[0] is False; click(); assert e.me.isReady and e.started==0
 e=go([P()],commander=False); e.me.isReady=True; KEYS.add(1); assert p.show()==(True,False,True)
 e=go([P(True)]); KEYS.add(1); assert p.show()==BATTLE; click(); run(); assert e.started==1
+# 9. mientras se espera al servidor cambia algo: no entra, y no se queda pendiente
+def gone(e): del e.others[0]
+def alone(e): del e.others[:]
+def unready(e): e.others[0].isReady=False
+def swap(e): e.others[0]=P(True)
+def joins(e): e.others.append(P(True))
+def joins_unready(e): e.others.append(P())
+def arena(e): e.others[1].arena=True
+for change in (gone,alone,unready,swap,joins,joins_unready,arena):
+    for late in (True,False):       # el cambio llega antes que mi listo, o a la vez
+        e=go([P(True),P(True)]); e.lag=True; click()
+        if late: run(3); assert m.g_launch.active()
+        change(e)
+        if late: run(2); assert not m.g_launch.active(),change
+        e.me.isReady=True; run(); assert e.started==0 and p.dialogs==0 and not m.g_launch.active(),change
+        for o in e.others: o.isReady,o.arena=True,False
+        run(); assert e.started==0,change               # aunque vuelva a estar todo bien
+        assert p.show()==BATTLE; click(); assert e.started==1,change      # otro clic, y entra
+e=go([P(True)]); e.lag=True; click(); unready(e); run(3); e.others[0].isReady=True; e.me.isReady=True; run(); assert e.started==0
+# el cambio llega entre el clic y la respuesta del servidor
+real=Ctl.togglePlayerReadyAction
+def slow(s): return lambda cb:(e.others.pop(),setattr(e.me,'isReady',True),cb(True))
+Ctl.togglePlayerReadyAction=slow; e=go([P(True),P(True)]); click(); run(); assert e.started==0; Ctl.togglePlayerReadyAction=real
 assert not m._errors, m._errors
 print 'OK'

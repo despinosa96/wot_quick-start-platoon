@@ -13,7 +13,7 @@ A World of Tanks mod for platoon leaders: ready up and start the battle with the
 | You are ready | Works as usual. If someone is not ready, it asks before starting |
 | You are ready and hold Ctrl | Sets you not ready |
 
-It never starts a battle by itself when a platoon mate gets ready. The text follows the game language.
+It never starts a battle by itself when a platoon mate gets ready. After you click, it checks again that the platoon is the same and everyone is still ready just before starting. If anything has changed, it cancels and you click again. The text follows the game language.
 
 Inspired by purtzel_hd's Platoon Quick Start. This is a separate mod with its own code. Do not install both at once.
 

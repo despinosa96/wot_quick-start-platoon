@@ -39,6 +39,15 @@ def others_in(entity):
     return [s.player for s in slots if s.player and not s.player.isCurrentPlayer()]
 
 
+def roster(others):
+    return set(p.dbID for p in others)
+
+
+def all_ready(others):
+    """Hay alguien mas en el peloton y todos estan listos."""
+    return bool(others) and all(p.isReady and not p.isInArena() for p in others)
+
+
 def can_unready(entity):
     from gui.prb_control.entities.base.squad.entity import SquadEntity
     return (isinstance(entity, SquadEntity) and entity.isCommander() and not entity.isInQueue()
@@ -62,25 +71,29 @@ def button_mode(entity):
     others = others_in(entity)
     if not others:
         return None
-    return BATTLE if all(p.isReady and not p.isInArena() for p in others) else READY
+    return BATTLE if all_ready(others) else READY
 
 
 class Launch(object):
-    """Entrada en batalla pedida con un clic: espera a que el servidor me de por listo."""
+    """Entrada en batalla pedida con un clic: espera a que el servidor me de por listo.
+
+    Si mientras tanto cambia quien esta en el peloton, o alguien deja de estar listo, no
+    entra: hay que volver a pulsar.
+    """
 
     def __init__(self):
-        self.entity = self.start = None
+        self.entity = self.start = self.mates = None
         self.left = 0
 
     def active(self):
         return self.entity is not None
 
-    def begin(self, entity, start):
-        self.entity, self.start, self.left = entity, start, LIMIT
+    def begin(self, entity, mates, start):
+        self.entity, self.mates, self.start, self.left = entity, mates, start, LIMIT
         BigWorld.callback(STEP, self.check)
 
     def cancel(self):
-        self.entity = self.start = None
+        self.entity = self.start = self.mates = None
 
     def check(self):
         if not self.active():
@@ -90,6 +103,11 @@ class Launch(object):
             dispatcher = g_prbLoader.getDispatcher()
             entity = dispatcher.getEntity() if dispatcher is not None else None
             if entity is not self.entity or not entity.isCommander() or entity.isInQueue():
+                self.finish()
+                return
+            others = others_in(entity)
+            if roster(others) != self.mates or not all_ready(others):
+                log('entrada cancelada: ha cambiado el peloton o alguien no esta listo')
                 self.finish()
             elif entity.getPlayerInfo().isReady and entity.canPlayerDoAction().isValid:
                 start = self.start
@@ -188,9 +206,11 @@ def on_click(presenter, event):
     if g_launch.active() or controller.isInCoolDown(REQUEST_TYPE.SET_PLAYER_STATE):
         return True
 
+    mates = roster(others_in(entity))       # los de ahora, en el momento del clic
+
     def answered(accepted):
         if mode == BATTLE and accepted:
-            g_launch.begin(entity, presenter._PrebattlePresenter__startBattleHandler)
+            g_launch.begin(entity, mates, presenter._PrebattlePresenter__startBattleHandler)
 
     # las funciones @adisp_async devuelven otra, que arranca al darle a quien avisar
     controller.togglePlayerReadyAction()(answered)
